@@ -7,3 +7,9 @@ export type {
   PreviewTokenVerification,
   VerifyPreviewTokenOptions,
 } from "./verifyPreviewToken.js";
+export {
+  previewCookieName,
+  openPreviewSession,
+  sealPreviewSession,
+  type CloakWpPreview,
+} from "./session.js";
