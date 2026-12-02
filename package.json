@@ -66,7 +66,7 @@
     "zzz-dev": "tsc -p tsconfig.json -w --preserveWatchOutput",
     "build": "npm run build-ts",
     "build-ts": "tsc -p tsconfig.json",
-    "test": "npm run build && node --test test/*.test.mjs",
+    "test": "npm run build && tsc -p test/tsconfig.tanstack.json && node --test test/*.test.mjs",
     "clean": "rm -rf .turbo && rm -rf dist",
     "clean:modules": "rm -rf node_modules",
     "typecheck": "tsc --noEmit -p tsconfig.json",
