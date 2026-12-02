@@ -1,4 +1,4 @@
-import { type PreviewModeParams } from "./types";
+import type { PreviewModeParams } from "./types.js";
 
 export const getPreviewParams = (
   revisionId: string,
