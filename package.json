@@ -55,6 +55,10 @@
       "require": "./dist/sitemap/index.js",
       "import": "./dist/sitemap/index.js",
       "types": "./dist/sitemap/index.d.ts"
+    },
+    "./tanstack-start": {
+      "types": "./dist/tanstack-start.d.ts",
+      "import": "./dist/tanstack-start.js"
     }
   },
   "scripts": {
@@ -100,9 +104,16 @@
     "@types/node": "^18.19.130",
     "typescript": "7.0.2",
     "@cloakui/styles": "workspace:*",
-    "oxfmt": "0.71.0"
+    "oxfmt": "0.71.0",
+    "@tanstack/react-start": "1.170.0"
   },
   "peerDependencies": {
-    "@cloakui/styles": ">= 0.3.x"
+    "@cloakui/styles": ">= 0.3.x",
+    "@tanstack/react-start": "^1.170.0"
+  },
+  "peerDependenciesMeta": {
+    "@tanstack/react-start": {
+      "optional": true
+    }
   }
 }
