@@ -16,6 +16,8 @@ import {
   previewCookieName,
   sealPreviewSession,
   verifyPreviewToken,
+  type CloakWpPreview,
+  type PreviewTokenPayload,
 } from "./preview/index.js";
 
 type RouteOptions = {
@@ -47,7 +49,7 @@ async function serverFnCookie(path: string) {
 export async function getCloakWpPreview(
   pathname: string,
   secret: string | undefined,
-) {
+): Promise<CloakWpPreview | undefined> {
   const path = normalizePathname(pathname);
   if (!path || !secret) return;
   const session = await openPreviewSession(
@@ -61,7 +63,7 @@ export async function getCloakWpPreview(
 export async function getCloakWpBlockPreview(
   token: string,
   secret: string | undefined,
-) {
+): Promise<PreviewTokenPayload | null> {
   setResponseHeaders(
     new Headers({
       "cache-control": "private, no-store",
