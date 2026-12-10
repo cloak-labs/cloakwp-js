@@ -1,6 +1,6 @@
 import { excludeClassNamesStartingWith } from "@cloakui/utils";
 import { cx } from "@cloakui/styles";
-import { applyTypographyExtras } from "./typographyStyles";
+import { applyTypographyExtras } from "./typographyStyles.js";
 /** WordPress layout behavior and editor classes, independent of visual styles. */
 export function wpBlockFunctionalStyles(block) {
     const { className = "", layout = {}, verticalAlignment, fitText, style, } = block.attrs ?? {};

@@ -1,6 +1,6 @@
 {
   "name": "cloakwp",
-  "version": "0.6.10",
+  "version": "0.7.0",
   "description": "Integrate WordPress with your decoupled JS front-end.",
   "type": "module",
   "main": "dist/index.js",
@@ -94,18 +94,18 @@
   },
   "homepage": "https://github.com/cloak-labs/cloakwp-js#readme",
   "dependencies": {
-    "@cloakui/block-styles": "workspace:*",
     "@cloakui/block-renderer": "^0.4.0",
+    "@cloakui/block-styles": "^0.1.0",
     "@cloakui/content-sources": "^0.4.0",
-    "@cloakui/utils": "^0.1.4",
+    "@cloakui/utils": "^0.1.5",
     "@cloakwp/wpapi": "^2.0.2"
   },
   "devDependencies": {
-    "@types/node": "^18.19.130",
-    "typescript": "7.0.2",
     "@cloakui/styles": "workspace:*",
+    "@tanstack/react-start": "1.170.0",
+    "@types/node": "^18.19.130",
     "oxfmt": "0.71.0",
-    "@tanstack/react-start": "1.170.0"
+    "typescript": "7.0.2"
   },
   "peerDependencies": {
     "@cloakui/styles": ">= 0.3.x",

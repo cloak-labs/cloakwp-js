@@ -1,2 +1,2 @@
-export * from "./types";
-export { generateSitemap } from "./generateSitemap";
+export * from "./types.js";
+export { generateSitemap } from "./generateSitemap.js";

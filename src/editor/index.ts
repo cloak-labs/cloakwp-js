@@ -11,7 +11,7 @@ export {
   previewOriginsMatch,
   resolvePreviewTargetOrigin,
   sendPreviewReadyToWp,
-} from "./acfBlockDecoupledPreview";
+} from "./acfBlockDecoupledPreview.js";
 export type {
   HandlePreviewMessageOptions,
   PreviewMessageContext,
