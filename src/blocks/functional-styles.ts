@@ -1,6 +1,6 @@
 import { excludeClassNamesStartingWith } from "@cloakui/utils";
 import { cx } from "@cloakui/styles";
-import { applyTypographyExtras } from "./typographyStyles";
+import { applyTypographyExtras } from "./typographyStyles.js";
 import type { WPBlockDataWithExtraContext } from "./types";
 
 /** WordPress layout behavior and editor classes, independent of visual styles. */

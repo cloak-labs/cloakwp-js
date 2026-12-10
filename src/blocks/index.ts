@@ -1,18 +1,18 @@
 // Re-export block-renderer types/APIs that previously came through the cms barrel:
 export * from "@cloakui/block-renderer";
 
-export * from "./types";
-export { WPBlockRenderer } from "./WPBlockRenderer";
-export { wpBlockFunctionalStyles } from "./functional-styles";
+export * from "./types.js";
+export { WPBlockRenderer } from "./WPBlockRenderer.js";
+export { wpBlockFunctionalStyles } from "./functional-styles.js";
 export {
   normalizeWordPressBlockStyles,
   findUnsupportedWordPressStyles,
   createWordPressBlockStyleEngine,
   wordpressBreakpoints,
   wordpressBreakpointsForViewport,
-} from "./style-adapter";
+} from "./style-adapter.js";
 export type {
   WordPressStyleOptions,
   WordPressStyleOutput,
-} from "./style-adapter";
-export { flattenBlocks } from "./flattenBlocks";
+} from "./style-adapter.js";
+export { flattenBlocks } from "./flattenBlocks.js";
