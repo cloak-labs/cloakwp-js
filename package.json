@@ -1,6 +1,6 @@
 {
   "name": "cloakwp",
-  "version": "0.6.10",
+  "version": "0.7.0",
   "description": "Integrate WordPress with your decoupled JS front-end.",
   "type": "module",
   "main": "dist/index.js",
@@ -55,6 +55,10 @@
       "require": "./dist/sitemap/index.js",
       "import": "./dist/sitemap/index.js",
       "types": "./dist/sitemap/index.d.ts"
+    },
+    "./tanstack-start": {
+      "types": "./dist/tanstack-start.d.ts",
+      "import": "./dist/tanstack-start.js"
     }
   },
   "scripts": {
@@ -62,7 +66,7 @@
     "zzz-dev": "tsc -p tsconfig.json -w --preserveWatchOutput",
     "build": "npm run build-ts",
     "build-ts": "tsc -p tsconfig.json",
-    "test": "npm run build && node --test test/*.test.mjs",
+    "test": "npm run build && tsc -p test/tsconfig.tanstack.json && node --test test/*.test.mjs",
     "clean": "rm -rf .turbo && rm -rf dist",
     "clean:modules": "rm -rf node_modules",
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -90,19 +94,26 @@
   },
   "homepage": "https://github.com/cloak-labs/cloakwp-js#readme",
   "dependencies": {
-    "@cloakui/block-styles": "workspace:*",
     "@cloakui/block-renderer": "^0.4.0",
+    "@cloakui/block-styles": "^0.1.0",
     "@cloakui/content-sources": "^0.4.0",
-    "@cloakui/utils": "^0.1.4",
+    "@cloakui/utils": "^0.1.5",
     "@cloakwp/wpapi": "^2.0.2"
   },
   "devDependencies": {
-    "@types/node": "^18.19.130",
-    "typescript": "7.0.2",
     "@cloakui/styles": "workspace:*",
-    "oxfmt": "0.71.0"
+    "@tanstack/react-start": "1.170.0",
+    "@types/node": "^18.19.130",
+    "oxfmt": "0.71.0",
+    "typescript": "7.0.2"
   },
   "peerDependencies": {
-    "@cloakui/styles": ">= 0.3.x"
+    "@cloakui/styles": ">= 0.3.x",
+    "@tanstack/react-start": "^1.170.0"
+  },
+  "peerDependenciesMeta": {
+    "@tanstack/react-start": {
+      "optional": true
+    }
   }
 }
