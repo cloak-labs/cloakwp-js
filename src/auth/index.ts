@@ -8,6 +8,12 @@ export {
   hmacSha256,
 } from "./crypto.js";
 export {
+  createHmacKeyRing,
+  parseSecretRing,
+  type SecretInput,
+  type SecretRing,
+} from "./secretRing.js";
+export {
   assertMachineAuthNotExposed,
   resetMachineAuthWarnings,
   resolveMachineAuth,

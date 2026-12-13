@@ -8,8 +8,14 @@ export type {
   VerifyPreviewTokenOptions,
 } from "./verifyPreviewToken.js";
 export {
+  createCloakWpPreviewSessions,
+  decodePreviewGrant,
+  encodePreviewGrantSubject,
+  legacyPreviewDataCookieName,
   previewCookieName,
   openPreviewSession,
   sealPreviewSession,
   type CloakWpPreview,
+  type CloakWpPreviewSessionsOptions,
 } from "./session.js";
+export type { SecretInput, SecretRing } from "../auth/secretRing.js";

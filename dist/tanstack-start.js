@@ -2,6 +2,7 @@ import { deleteCookie, getCookie, setCookie, setResponseHeaders, setResponseStat
 import { handleCloakWpRequest, } from "./rest/index.js";
 import { normalizePathname } from "./rest/normalizePathname.js";
 import { bytesToBase64Url } from "./auth/crypto.js";
+import { parseSecretRing } from "./auth/secretRing.js";
 import { openPreviewSession, previewCookieName, sealPreviewSession, verifyPreviewToken, } from "./preview/index.js";
 // Server functions share a URL prefix. Give each open draft its own cookie on that prefix.
 async function serverFnCookie(path) {
@@ -11,7 +12,7 @@ async function serverFnCookie(path) {
 /** Look up the cookie for the page being loaded, including during a server-function request. */
 export async function getCloakWpPreview(pathname, secret) {
     const path = normalizePathname(pathname);
-    if (!path || !secret)
+    if (!path || !parseSecretRing(secret))
         return;
     const session = await openPreviewSession(getCookie(await serverFnCookie(path)) ?? getCookie(previewCookieName), secret);
     if (session && normalizePathname(session.pathname) === path)
@@ -50,9 +51,10 @@ export function createCloakWpRouteHandler(options) {
             response = await handleCloakWpRequest(request, {
                 route,
                 secret,
+                allowQueryToken: options.allowQueryToken,
                 session: route[0] === "auth" ? await options.session?.() : undefined,
                 async enablePreviewMode({ pathname, data, maxAge }) {
-                    if (!secret)
+                    if (!parseSecretRing(secret))
                         throw new Error("CloakWP preview signing is not configured.");
                     const secure = new URL(request.url).protocol === "https:";
                     const value = await sealPreviewSession({ pathname, data }, secret, maxAge);

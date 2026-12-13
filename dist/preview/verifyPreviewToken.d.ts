@@ -1,3 +1,4 @@
+import { type SecretInput } from "../auth/secretRing.js";
 export type PreviewTokenPayload = {
     previewKey: string;
     pathname: string;
@@ -15,5 +16,5 @@ export type VerifyPreviewTokenOptions = {
     now?: number;
     clockSkewSeconds?: number;
 };
-export declare function verifyPreviewToken(token: string | null | undefined, secret: string | null | undefined, { now, clockSkewSeconds }?: VerifyPreviewTokenOptions): Promise<PreviewTokenVerification>;
+export declare function verifyPreviewToken(token: string | null | undefined, secret: SecretInput, { now, clockSkewSeconds }?: VerifyPreviewTokenOptions): Promise<PreviewTokenVerification>;
 //# sourceMappingURL=verifyPreviewToken.d.ts.map
