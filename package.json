@@ -98,7 +98,9 @@
     "@cloakui/block-styles": "^0.1.0",
     "@cloakui/content-sources": "^0.4.0",
     "@cloakui/utils": "^0.1.5",
-    "@cloakwp/wpapi": "^2.0.2"
+    "@cloakwp/wpapi": "^2.0.2",
+    "@dva-sdk/adapters": "workspace:*",
+    "@dva-sdk/core": "workspace:*"
   },
   "devDependencies": {
     "@cloakui/styles": "workspace:*",

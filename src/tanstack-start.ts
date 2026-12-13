@@ -11,6 +11,7 @@ import {
 } from "./rest/index.js";
 import { normalizePathname } from "./rest/normalizePathname.js";
 import { bytesToBase64Url } from "./auth/crypto.js";
+import { parseSecretRing, type SecretInput } from "./auth/secretRing.js";
 import {
   openPreviewSession,
   previewCookieName,
@@ -21,17 +22,19 @@ import {
 } from "./preview/index.js";
 
 type RouteOptions = {
-  secret: () => string | undefined;
-  previewSecret?: () => string | undefined;
+  secret: () => SecretInput;
+  previewSecret?: () => SecretInput;
   /** The application's serverFns.base including any router base path. Defaults to /_serverFn. */
   serverFnCookiePath?: string;
-  revalidationSecret?: () => string | undefined;
+  revalidationSecret?: () => SecretInput;
+  /** Allow legacy GET `?token=...` preview redirects. Defaults to `true` during WP plugin migration. */
+  allowQueryToken?: boolean;
   session?: () => CloakWpSessionOptions | Promise<CloakWpSessionOptions>;
   revalidatePath?: (path: string) => void | Promise<void>;
   /** Supply a signed batch receiver when the CMS expects additional delivery receipts. */
   revalidate?: (
     request: Request,
-    secret: string | undefined,
+    secret: SecretInput,
   ) => Promise<Response>;
   warm?: (paths: readonly string[]) => void;
 };
@@ -48,10 +51,10 @@ async function serverFnCookie(path: string) {
 /** Look up the cookie for the page being loaded, including during a server-function request. */
 export async function getCloakWpPreview(
   pathname: string,
-  secret: string | undefined,
+  secret: SecretInput,
 ): Promise<CloakWpPreview | undefined> {
   const path = normalizePathname(pathname);
-  if (!path || !secret) return;
+  if (!path || !parseSecretRing(secret)) return;
   const session = await openPreviewSession(
     getCookie(await serverFnCookie(path)) ?? getCookie(previewCookieName),
     secret,
@@ -62,7 +65,7 @@ export async function getCloakWpPreview(
 /** Return the editor's signed iframe grant, including its allowed sender origin. */
 export async function getCloakWpBlockPreview(
   token: string,
-  secret: string | undefined,
+  secret: SecretInput,
 ): Promise<PreviewTokenPayload | null> {
   setResponseHeaders(
     new Headers({
@@ -106,9 +109,10 @@ export function createCloakWpRouteHandler(options: RouteOptions) {
       response = await handleCloakWpRequest(request, {
         route,
         secret,
+        allowQueryToken: options.allowQueryToken,
         session: route[0] === "auth" ? await options.session?.() : undefined,
         async enablePreviewMode({ pathname, data, maxAge }) {
-          if (!secret)
+          if (!parseSecretRing(secret))
             throw new Error("CloakWP preview signing is not configured.");
           const secure = new URL(request.url).protocol === "https:";
           const value = await sealPreviewSession(

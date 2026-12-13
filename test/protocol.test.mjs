@@ -582,3 +582,142 @@ test("wp-admin handler accepts subdirectory multisite admin paths", async () => 
     globalThis.fetch = originalFetch;
   }
 });
+
+test("revalidation supports DVA key rings for both legacy X-CloakWP and standard DVA signatures", async () => {
+  const { hmacSignatures } = await import("@dva-sdk/adapters/web");
+  const activeKey = "new-rotated-secret";
+  const previousKey = secret;
+  const ring = [activeKey, previousKey];
+  const now = 1_893_455_000_000;
+
+  // 1. Legacy PHP signature signed with the PREVIOUS key still verifies during rotation
+  const legacyBody = JSON.stringify({
+    paths: ["/rotated-legacy"],
+    changes: [{ source: "wp", kind: "globals", id: "site" }],
+  });
+  const tsSeconds = String(Math.floor(now / 1000));
+  const legacySig = createHmac("sha256", previousKey)
+    .update(`${tsSeconds}.${legacyBody}`)
+    .digest("hex");
+
+  const seenChanges = [];
+  const legacyRes = await handleCloakWpRequest(
+    new Request("https://site.test/api/cloakwp/revalidate", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CloakWP-Timestamp": tsSeconds,
+        "X-CloakWP-Signature": `sha256=${legacySig}`,
+      },
+      body: legacyBody,
+    }),
+    requestOptions({
+      secret: `${activeKey}, ${previousKey}`,
+      now,
+      onChanges(changes) {
+        seenChanges.push(...changes);
+      },
+    }),
+  );
+  assert.equal(legacyRes.status, 200);
+  assert.deepEqual(seenChanges, [{ source: "wp", kind: "globals", id: "site" }]);
+
+  // 2. Standard DVA signature (`dva-time` + `dva-signature`) signed with active OR previous key
+  const dvaBody = JSON.stringify({ paths: ["/rotated-dva"] });
+  const dvaTime = String(now);
+  const dvaSigner = hmacSignatures(previousKey);
+  const dvaSig = await dvaSigner.sign(
+    `dva-publication-v1\n${dvaTime}\n${dvaBody}`,
+  );
+  const dvaRes = await handleCloakWpRequest(
+    new Request("https://site.test/api/cloakwp/revalidate", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "dva-time": dvaTime,
+        "dva-signature": dvaSig,
+      },
+      body: dvaBody,
+    }),
+    requestOptions({ secret: ring, now }),
+  );
+  assert.equal(dvaRes.status, 200);
+
+  // 3. Invalid DVA signature fails closed even with valid Bearer fallback absent
+  const badDvaRes = await handleCloakWpRequest(
+    new Request("https://site.test/api/cloakwp/revalidate", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "dva-time": dvaTime,
+        "dva-signature": "a".repeat(43),
+      },
+      body: dvaBody,
+    }),
+    requestOptions({ secret: ring, now }),
+  );
+  assert.equal(badDvaRes.status, 401);
+});
+
+test("preview tokens support key rings and POST-to-HttpOnly-cookie exchange with opt-out of GET query tokens", async () => {
+  const activeKey = "next-preview-key";
+  const ring = [activeKey, secret];
+  const now = 1_893_455_000_000;
+  const pathname = "/work/example/";
+
+  // Token signed with PREVIOUS key verifies under rotated key ring
+  const token = signPreviewToken({
+    previewKey: "post-42",
+    pathname,
+    exp: 1_893_456_000,
+  });
+  const verified = await verifyPreviewToken(token, `${activeKey},${secret}`, {
+    now,
+  });
+  assert.equal(verified.valid, true);
+
+  // POST JSON exchange succeeds without putting token in URL
+  const previewModes = [];
+  const postRes = await handleCloakWpRequest(
+    new Request("https://site.test/api/cloakwp/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        token,
+        pathname,
+        postId: "42",
+        revisionId: "43",
+        postType: "portfolio",
+      }),
+    }),
+    requestOptions({
+      route: ["preview"],
+      secret: ring,
+      allowQueryToken: false,
+      now,
+      enablePreviewMode(input) {
+        previewModes.push(input);
+      },
+    }),
+  );
+  assert.equal(postRes.status, 200);
+  assert.equal(postRes.headers.get("cache-control"), "private, no-store");
+  assert.equal(previewModes.length, 1);
+  assert.equal(previewModes[0].pathname, "/work/example");
+  assert.equal(previewModes[0].data.postId, "42");
+
+  // GET query-token redirect is rejected when allowQueryToken: false
+  const blockedGet = await handleCloakWpRequest(
+    new Request(
+      `https://site.test/api/cloakwp/preview?token=${encodeURIComponent(token)}&pathname=${encodeURIComponent(pathname)}&postId=42&revisionId=43&postType=portfolio`,
+    ),
+    requestOptions({
+      route: ["preview"],
+      secret: ring,
+      allowQueryToken: false,
+      now,
+    }),
+  );
+  assert.equal(blockedGet.status, 405);
+  assert.equal(blockedGet.headers.get("allow"), "POST");
+});

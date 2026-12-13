@@ -1,4 +1,7 @@
+import { isResourceKey, type ResourceKey } from "@dva-sdk/core";
+import { hmacSignatures, signedPublications } from "@dva-sdk/adapters/web";
 import { bytesToHex, constantTimeEqual, hmacSha256 } from "../auth/crypto.js";
+import { parseSecretRing, type SecretInput } from "../auth/secretRing.js";
 import { normalizePathname } from "../rest/normalizePathname.js";
 
 const MAX_REVALIDATE_PATHS = 100;
@@ -20,6 +23,7 @@ export type ParsedRevalidationBody =
       valid: true;
       paths: string[];
       invalidResults: RevalidationResult[];
+      changes?: ResourceKey[];
     }
   | {
       valid: false;
@@ -27,10 +31,14 @@ export type ParsedRevalidationBody =
     };
 
 export type RevalidationRequestOptions = {
-  secret?: string;
+  secret?: SecretInput;
   now?: number;
   revalidatePath: (path: string) => void | Promise<void>;
   scheduleCacheWarming: (paths: readonly string[]) => void;
+  onChanges?: (
+    changes: readonly ResourceKey[],
+    paths: readonly string[],
+  ) => void | Promise<void>;
 };
 
 function json(data: unknown, status = 200): Response {
@@ -52,7 +60,8 @@ export function parseRevalidationBody(rawBody: string): ParsedRevalidationBody {
     };
   }
 
-  const paths = (body as Record<string, unknown>).paths;
+  const record = body as Record<string, unknown>;
+  const paths = record.paths;
   if (!Array.isArray(paths) || paths.length === 0) {
     return { valid: false, error: '"paths" must be a non-empty array.' };
   }
@@ -80,27 +89,66 @@ export function parseRevalidationBody(rawBody: string): ParsedRevalidationBody {
     deduplicated.add(normalized);
   }
 
+  let changes: ResourceKey[] | undefined;
+  if (record.changes !== undefined) {
+    if (!Array.isArray(record.changes) || !record.changes.every(isResourceKey)) {
+      return {
+        valid: false,
+        error: '"changes" must be an array of valid resource keys.',
+      };
+    }
+    changes = record.changes;
+  }
+
   return {
     valid: true,
     paths: Array.from(deduplicated),
     invalidResults,
+    ...(changes !== undefined ? { changes } : {}),
   };
 }
 
+/**
+ * Verify a revalidation webhook using a DVA key ring (`string | readonly string[]`,
+ * supporting comma-separated `"active,previous"` secrets for zero-downtime key rotation).
+ *
+ * Accepts:
+ * 1. Standard DVA signed publications (`dva-time` + `dva-signature`)
+ * 2. Legacy CloakWP PHP signatures (`X-CloakWP-Timestamp` + `X-CloakWP-Signature`)
+ * 3. Legacy `Authorization: Bearer <secret>` during migration
+ */
 export async function verifyRevalidationRequest(
   request: Request,
   rawBody: string,
-  secret: string | undefined,
+  secret: SecretInput,
   now = Date.now(),
 ): Promise<boolean> {
-  if (!secret) {
+  const ring = parseSecretRing(secret);
+  if (!ring) {
     return false;
+  }
+
+  // Standard DVA HMAC signature headers take explicit precedence when present.
+  if (
+    request.headers.has("dva-signature") ||
+    request.headers.has("dva-time")
+  ) {
+    const signer = signedPublications(
+      hmacSignatures(ring),
+      () => now,
+      SIGNATURE_MAX_AGE_SECONDS * 1000,
+    );
+    return signer.authorize(request, rawBody);
   }
 
   const authorization = request.headers.get("authorization");
   const bearer = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
-  if (bearer && constantTimeEqual(bearer, secret)) {
-    return true;
+  if (bearer) {
+    for (const candidate of ring) {
+      if (constantTimeEqual(bearer, candidate)) {
+        return true;
+      }
+    }
   }
 
   const timestamp = request.headers.get("x-cloakwp-timestamp");
@@ -120,10 +168,15 @@ export async function verifyRevalidationRequest(
     return false;
   }
 
-  const expectedSignature = bytesToHex(
-    await hmacSha256(secret, `${timestamp}.${rawBody}`),
-  );
-  return constantTimeEqual(suppliedSignature.toLowerCase(), expectedSignature);
+  const normalizedSignature = suppliedSignature.toLowerCase();
+  const payload = `${timestamp}.${rawBody}`;
+  for (const candidate of ring) {
+    const expectedHex = bytesToHex(await hmacSha256(candidate, payload));
+    if (constantTimeEqual(normalizedSignature, expectedHex)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export async function handleRevalidationRequest(
@@ -166,6 +219,10 @@ export async function handleRevalidationRequest(
         error: error instanceof Error ? error.message : String(error),
       });
     }
+  }
+
+  if (parsed.changes && parsed.changes.length > 0 && options.onChanges) {
+    await options.onChanges(parsed.changes, warmedPaths);
   }
 
   if (warmedPaths.length > 0) {
