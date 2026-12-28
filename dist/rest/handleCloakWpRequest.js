@@ -1,4 +1,4 @@
-import { privateHeaders, hmacSignatures, previewTokens } from "@dva-sdk/adapters/web";
+import { privateHeaders, hmac, previewTokens } from "@dva-sdk/adapters/web";
 import { parseSecretRing } from "../auth/secretRing.js";
 import { decodePreviewGrant } from "../preview/session.js";
 import { verifyPreviewToken } from "../preview/verifyPreviewToken.js";
@@ -88,7 +88,7 @@ async function authorizePreviewFields(fields, secret, now) {
         return { ok: false, status: 401, error: "Unauthorized." };
     }
     // First try native DVA PreviewGrant tokens (`dva-preview-v1`).
-    const dvaGrant = await previewTokens(hmacSignatures(ring)).open(fields.token);
+    const dvaGrant = await previewTokens(hmac(ring)).open(fields.token);
     if (dvaGrant && Number.isSafeInteger(dvaGrant.expiresAt) && dvaGrant.expiresAt > now) {
         const decoded = decodePreviewGrant(dvaGrant);
         if (decoded) {

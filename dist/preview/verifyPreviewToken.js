@@ -1,4 +1,4 @@
-import { hmacSignatures } from "@dva-sdk/adapters/web";
+import { hmac } from "@dva-sdk/adapters/web";
 import { base64UrlToBytes } from "../auth/crypto.js";
 import { parseSecretRing } from "../auth/secretRing.js";
 const textDecoder = new TextDecoder();
@@ -51,7 +51,7 @@ export async function verifyPreviewToken(token, secret, { now = Date.now(), cloc
     if (!payloadBytes || !suppliedSignature || suppliedSignature.length !== 32) {
         return { valid: false, error: "malformed-token" };
     }
-    const signer = hmacSignatures(ring);
+    const signer = hmac(ring);
     if (!(await signer.verify(encodedPayload, encodedSignature))) {
         return { valid: false, error: "invalid-signature" };
     }

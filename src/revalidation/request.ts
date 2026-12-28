@@ -1,5 +1,5 @@
 import { isResourceKey, type ResourceKey } from "@dva-sdk/core";
-import { hmacSignatures, signedPublications } from "@dva-sdk/adapters/web";
+import { hmac, signedPublications } from "@dva-sdk/adapters/web";
 import { bytesToHex, constantTimeEqual, hmacSha256 } from "../auth/crypto.js";
 import { parseSecretRing, type SecretInput } from "../auth/secretRing.js";
 import { normalizePathname } from "../rest/normalizePathname.js";
@@ -134,7 +134,7 @@ export async function verifyRevalidationRequest(
     request.headers.has("dva-time")
   ) {
     const signer = signedPublications(
-      hmacSignatures(ring),
+      hmac(ring),
       () => now,
       SIGNATURE_MAX_AGE_SECONDS * 1000,
     );
