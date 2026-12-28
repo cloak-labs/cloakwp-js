@@ -1,4 +1,4 @@
-import { hmacSignatures } from "@dva-sdk/adapters/web";
+import { hmac } from "@dva-sdk/adapters/web";
 /**
  * Parse a single secret, comma-separated secret ring (`"active,previous"`),
  * or string array into a non-empty key ring `[active, ...previous]`.
@@ -35,5 +35,5 @@ export function createHmacKeyRing(input) {
     if (!ring) {
         return null;
     }
-    return hmacSignatures(ring);
+    return hmac(ring);
 }

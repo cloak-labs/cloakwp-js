@@ -1,4 +1,4 @@
-import { hmacSignatures, type HmacSigner } from "@dva-sdk/adapters/web";
+import { hmac, type HmacSigner } from "@dva-sdk/adapters/web";
 
 export type SecretRing = readonly [string, ...string[]];
 export type SecretInput = string | readonly string[] | null | undefined;
@@ -44,5 +44,5 @@ export function createHmacKeyRing(input: SecretInput): HmacSigner | null {
   if (!ring) {
     return null;
   }
-  return hmacSignatures(ring);
+  return hmac(ring);
 }

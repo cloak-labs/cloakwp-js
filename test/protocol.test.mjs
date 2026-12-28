@@ -584,7 +584,7 @@ test("wp-admin handler accepts subdirectory multisite admin paths", async () => 
 });
 
 test("revalidation supports DVA key rings for both legacy X-CloakWP and standard DVA signatures", async () => {
-  const { hmacSignatures } = await import("@dva-sdk/adapters/web");
+  const { hmac } = await import("@dva-sdk/adapters/web");
   const activeKey = "new-rotated-secret";
   const previousKey = secret;
   const ring = [activeKey, previousKey];
@@ -625,7 +625,7 @@ test("revalidation supports DVA key rings for both legacy X-CloakWP and standard
   // 2. Standard DVA signature (`dva-time` + `dva-signature`) signed with active OR previous key
   const dvaBody = JSON.stringify({ paths: ["/rotated-dva"] });
   const dvaTime = String(now);
-  const dvaSigner = hmacSignatures(previousKey);
+  const dvaSigner = hmac(previousKey);
   const dvaSig = await dvaSigner.sign(
     `dva-publication-v1\n${dvaTime}\n${dvaBody}`,
   );

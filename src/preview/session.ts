@@ -1,6 +1,6 @@
 import type { PreviewGrant } from "@dva-sdk/core";
 import {
-  hmacSignatures,
+  hmac,
   previewSessions,
   previewTokens,
 } from "@dva-sdk/adapters/web";
@@ -68,7 +68,7 @@ export async function sealPreviewSession(
   if (!ring) {
     throw new TypeError("At least one non-empty preview signing secret is required.");
   }
-  const signer = hmacSignatures(ring);
+  const signer = hmac(ring);
   const payload = bytesToBase64Url(
     new TextEncoder().encode(
       JSON.stringify({ ...preview, expires: now + maxAge * 1000 }),
@@ -87,7 +87,7 @@ export async function openPreviewSession(
   const ring = parseSecretRing(secret);
   if (!ring) return;
 
-  const signer = hmacSignatures(ring);
+  const signer = hmac(ring);
 
   // First try the canonical CloakWP App Router cookie format (`cloakwp:app-preview:v1:`).
   const segments = value.split(".");
@@ -196,7 +196,7 @@ export function createCloakWpPreviewSessions(
   const site = options.site ?? DEFAULT_PREVIEW_SITE;
   const source = options.source ?? DEFAULT_PREVIEW_SOURCE;
   const now = options.now ?? Date.now;
-  const keys = hmacSignatures(ring);
+  const keys = hmac(ring);
 
   const requestFields = new WeakMap<Request, Record<string, string | null>>();
 

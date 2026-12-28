@@ -1,5 +1,5 @@
 import { isResourceKey } from "@dva-sdk/core";
-import { hmacSignatures, signedPublications } from "@dva-sdk/adapters/web";
+import { hmac, signedPublications } from "@dva-sdk/adapters/web";
 import { bytesToHex, constantTimeEqual, hmacSha256 } from "../auth/crypto.js";
 import { parseSecretRing } from "../auth/secretRing.js";
 import { normalizePathname } from "../rest/normalizePathname.js";
@@ -81,7 +81,7 @@ export async function verifyRevalidationRequest(request, rawBody, secret, now = 
     // Standard DVA HMAC signature headers take explicit precedence when present.
     if (request.headers.has("dva-signature") ||
         request.headers.has("dva-time")) {
-        const signer = signedPublications(hmacSignatures(ring), () => now, SIGNATURE_MAX_AGE_SECONDS * 1000);
+        const signer = signedPublications(hmac(ring), () => now, SIGNATURE_MAX_AGE_SECONDS * 1000);
         return signer.authorize(request, rawBody);
     }
     const authorization = request.headers.get("authorization");
