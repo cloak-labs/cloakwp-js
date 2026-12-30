@@ -783,7 +783,16 @@ export const watchForDocumentHeightChanges = (options) => {
         // Abspos / specified-height overflow does not resize `#root`, so fonts,
         // images, and Server Action commits would never re-report without this.
         let mutationRaf = 0;
+        let awaitingContent = !previewHasBlockContent();
         const mutationObserver = new MutationObserver(() => {
+            // Chrome can suspend animation frames and resize notifications below
+            // the fold. Measure the first commit even if a frame is already queued.
+            if (awaitingContent && previewHasBlockContent()) {
+                awaitingContent = false;
+                observeLayoutTargets();
+                evaluate();
+                return;
+            }
             if (mutationRaf)
                 return;
             mutationRaf = requestAnimationFrame(() => {
