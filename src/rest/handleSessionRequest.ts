@@ -1,3 +1,4 @@
+import { readBoundedText, requestMediaType } from "@dva-sdk/adapters/web";
 import {
   DEFAULT_LOGIN_PATH,
   SESSION_COOKIE_ACCESS,
@@ -86,22 +87,28 @@ function isSameOriginMutation(request: Request): boolean {
   }
 }
 
-async function readBody(request: Request): Promise<Record<string, string>> {
-  const contentType = request.headers.get("content-type") ?? "";
-  if (contentType.includes("application/json")) {
-    const parsed = (await request.json()) as Record<string, unknown>;
-    const body: Record<string, string> = {};
-    for (const [key, value] of Object.entries(parsed ?? {})) {
-      if (value == null) {
-        continue;
-      }
-      body[key] = String(value);
-    }
-    return body;
-  }
+async function readBody(
+  request: Request,
+): Promise<Record<string, string> | Response> {
+  const raw = await readBoundedText(request, 32_768);
+  if (raw.ok === false)
+    return json({ error: "Invalid session body." }, raw.status);
+  if (requestMediaType(request) !== "application/json")
+    return Object.fromEntries(new URLSearchParams(raw.text));
 
-  const text = await request.text();
-  return Object.fromEntries(new URLSearchParams(text));
+  try {
+    const parsed: unknown = JSON.parse(raw.text);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const body: Record<string, string> = Object.create(null);
+      for (const [key, value] of Object.entries(parsed)) {
+        if (value != null) body[key] = String(value);
+      }
+      return body;
+    }
+  } catch {
+    // Malformed input must not reach the WordPress session endpoint.
+  }
+  return json({ error: "Invalid session body." }, 400);
 }
 
 function cookieHeader(
@@ -307,6 +314,7 @@ export async function handleSessionRequest(
       }
 
       const body = await readBody(request);
+      if (body instanceof Response) return body;
       const grantType = body.grant_type || "password";
       const frontendRedirect = safeFrontendRedirect(
         request,
@@ -358,6 +366,7 @@ export async function handleSessionRequest(
       }
 
       const body = await readBody(request);
+      if (body instanceof Response) return body;
       const refreshToken =
         body.refresh_token || cookies[SESSION_COOKIE_REFRESH] || "";
       const result = await wordpressAuthorize(session, {
@@ -397,7 +406,9 @@ export async function handleSessionRequest(
         return json({ error: "Invalid origin." }, 403);
       }
 
-      const body = request.method === "POST" ? await readBody(request) : {};
+      const body: Record<string, string> | Response =
+        request.method === "POST" ? await readBody(request) : {};
+      if (body instanceof Response) return body;
       const frontendRedirect = safeFrontendRedirect(
         request,
         body.redirect || publicUrl.searchParams.get("redirect") || "/",

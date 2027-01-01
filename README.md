@@ -21,6 +21,8 @@ npm install cloakwp
 
 These modules use web-platform APIs and do not depend on React or Next.js.
 
+The REST handler reads each request body once through DVA’s web adapter. Preview exchanges and session forms accept up to 32 KiB. Signed revalidation requests accept up to 256 KiB. An oversized body returns HTTP 413. Invalid UTF-8 returns HTTP 400.
+
 ## Signed preview sessions
 
 After verifying a WordPress preview request, a host adapter can call `await sealPreviewSession({ pathname, data }, secret, maxAge)` and store the result in the HttpOnly cookie named by `previewCookieName`. The lifetime is in seconds. On a subsequent request, `await openPreviewSession(cookie, secret)` returns the verified pathname and WordPress identifiers or `undefined`. The adapter checks the pathname before reading private content and expires the cookie on preview exit. Both helpers use Web Crypto and preserve the Next.js App Router cookie format.

@@ -1,12 +1,12 @@
 import { isResourceKey } from "@dva-sdk/core";
-import { hmac, signedPublications } from "@dva-sdk/adapters/web";
+import { hmac, privateHeaders, readBoundedText, signedPublications, } from "@dva-sdk/adapters/web";
 import { bytesToHex, constantTimeEqual, hmacSha256 } from "../auth/crypto.js";
 import { parseSecretRing } from "../auth/secretRing.js";
 import { normalizePathname } from "../rest/normalizePathname.js";
 const MAX_REVALIDATE_PATHS = 100;
 const SIGNATURE_MAX_AGE_SECONDS = 300;
 function json(data, status = 200) {
-    return Response.json(data, { status });
+    return Response.json(data, { status, headers: privateHeaders });
 }
 export function parseRevalidationBody(rawBody) {
     let body;
@@ -49,7 +49,8 @@ export function parseRevalidationBody(rawBody) {
     }
     let changes;
     if (record.changes !== undefined) {
-        if (!Array.isArray(record.changes) || !record.changes.every(isResourceKey)) {
+        if (!Array.isArray(record.changes) ||
+            !record.changes.every(isResourceKey)) {
             return {
                 valid: false,
                 error: '"changes" must be an array of valid resource keys.',
@@ -79,8 +80,7 @@ export async function verifyRevalidationRequest(request, rawBody, secret, now = 
         return false;
     }
     // Standard DVA HMAC signature headers take explicit precedence when present.
-    if (request.headers.has("dva-signature") ||
-        request.headers.has("dva-time")) {
+    if (request.headers.has("dva-signature") || request.headers.has("dva-time")) {
         const signer = signedPublications(hmac(ring), () => now, SIGNATURE_MAX_AGE_SECONDS * 1000);
         return signer.authorize(request, rawBody);
     }
@@ -120,7 +120,10 @@ export async function handleRevalidationRequest(request, options) {
     if (request.method !== "POST") {
         return json({ error: "Method not allowed." }, 405);
     }
-    const rawBody = await request.text();
+    const body = await readBoundedText(request, 262_144);
+    if (body.ok === false)
+        return json({ error: "Invalid revalidation body." }, body.status);
+    const rawBody = body.text;
     if (!(await verifyRevalidationRequest(request, rawBody, options.secret, options.now))) {
         return json({ error: "Unauthorized." }, 401);
     }

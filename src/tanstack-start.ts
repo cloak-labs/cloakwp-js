@@ -1,3 +1,4 @@
+import { privateHeaders } from "@dva-sdk/adapters/web";
 import {
   deleteCookie,
   getCookie,
@@ -32,10 +33,7 @@ type RouteOptions = {
   session?: () => CloakWpSessionOptions | Promise<CloakWpSessionOptions>;
   revalidatePath?: (path: string) => void | Promise<void>;
   /** Supply a signed batch receiver when the CMS expects additional delivery receipts. */
-  revalidate?: (
-    request: Request,
-    secret: SecretInput,
-  ) => Promise<Response>;
+  revalidate?: (request: Request, secret: SecretInput) => Promise<Response>;
   warm?: (paths: readonly string[]) => void;
 };
 
@@ -67,13 +65,7 @@ export async function getCloakWpBlockPreview(
   token: string,
   secret: SecretInput,
 ): Promise<PreviewTokenPayload | null> {
-  setResponseHeaders(
-    new Headers({
-      "cache-control": "private, no-store",
-      "referrer-policy": "no-referrer",
-      "x-robots-tag": "noindex, nofollow",
-    }),
-  );
+  setResponseHeaders(new Headers(privateHeaders));
   const grant = await verifyPreviewToken(token, secret);
   if (grant.valid) return grant.payload;
   setResponseStatus(401);

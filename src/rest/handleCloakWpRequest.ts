@@ -1,8 +1,17 @@
-import { privateHeaders, hmac, previewTokens } from "@dva-sdk/adapters/web";
+import {
+  privateHeaders,
+  hmac,
+  previewTokens,
+  readBearerToken,
+  readPreviewPost,
+  requestMediaType,
+} from "@dva-sdk/adapters/web";
 import { parseSecretRing, type SecretInput } from "../auth/secretRing.js";
 import { decodePreviewGrant } from "../preview/session.js";
-import { verifyPreviewToken } from "../preview/verifyPreviewToken.js";
-import { getPreviewParams } from "../preview/getPreviewParams.js";
+import {
+  previewFields,
+  resolveWordPressPreview,
+} from "../preview/wordpress.js";
 import type { PreviewModeParams } from "../preview/types.js";
 import {
   handleRevalidationRequest,
@@ -50,81 +59,8 @@ function json(
   return Response.json(data, { status, headers });
 }
 
-type PreviewPayloadFields = {
-  token: string | null;
-  pathname: string | null;
-  postId: string | null;
-  revisionId: string | null;
-  postType: string | null;
-  redirect?: boolean;
-};
-
-function readBearerToken(request: Request): string | null {
-  const auth = request.headers.get("authorization");
-  if (!auth) return null;
-  const match = /^Bearer\s+(\S+)$/i.exec(auth.trim());
-  return match ? match[1] : null;
-}
-
-async function parsePostPreviewFields(
-  request: Request,
-  url: URL,
-): Promise<{ ok: true; fields: PreviewPayloadFields; isForm: boolean } | { ok: false; error: string }> {
-  const fields: PreviewPayloadFields = {
-    token: readBearerToken(request),
-    pathname: url.searchParams.get("pathname"),
-    postId: url.searchParams.get("postId"),
-    revisionId: url.searchParams.get("revisionId"),
-    postType: url.searchParams.get("postType"),
-  };
-
-  const contentType = request.headers.get("content-type") ?? "";
-  const raw = await request.text();
-  if (raw.length > 32768) {
-    return { ok: false, error: "Preview request body too large." };
-  }
-
-  let isForm = false;
-  if (contentType.includes("application/json")) {
-    try {
-      const parsed = JSON.parse(raw) as Record<string, unknown>;
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-        return { ok: false, error: "Invalid preview JSON payload." };
-      }
-      if (!fields.token && typeof parsed.token === "string") {
-        fields.token = parsed.token;
-      }
-      if (typeof parsed.pathname === "string") fields.pathname = parsed.pathname;
-      if (typeof parsed.postId === "string" || typeof parsed.postId === "number") {
-        fields.postId = String(parsed.postId);
-      }
-      if (
-        typeof parsed.revisionId === "string" ||
-        typeof parsed.revisionId === "number"
-      ) {
-        fields.revisionId = String(parsed.revisionId);
-      }
-      if (typeof parsed.postType === "string") fields.postType = parsed.postType;
-      if (typeof parsed.redirect === "boolean") fields.redirect = parsed.redirect;
-    } catch {
-      return { ok: false, error: "Invalid preview JSON payload." };
-    }
-  } else if (contentType.includes("application/x-www-form-urlencoded")) {
-    isForm = true;
-    const form = new URLSearchParams(raw);
-    if (!fields.token) fields.token = form.get("token");
-    if (form.has("pathname")) fields.pathname = form.get("pathname");
-    if (form.has("postId")) fields.postId = form.get("postId");
-    if (form.has("revisionId")) fields.revisionId = form.get("revisionId");
-    if (form.has("postType")) fields.postType = form.get("postType");
-    if (form.has("redirect")) fields.redirect = form.get("redirect") !== "false";
-  }
-
-  return { ok: true, fields, isForm };
-}
-
 async function authorizePreviewFields(
-  fields: PreviewPayloadFields,
+  fields: ReturnType<typeof previewFields> & { token: string | null },
   secret: SecretInput,
   now: number,
 ): Promise<
@@ -142,7 +78,11 @@ async function authorizePreviewFields(
 
   // First try native DVA PreviewGrant tokens (`dva-preview-v1`).
   const dvaGrant = await previewTokens(hmac(ring)).open(fields.token);
-  if (dvaGrant && Number.isSafeInteger(dvaGrant.expiresAt) && dvaGrant.expiresAt > now) {
+  if (
+    dvaGrant &&
+    Number.isSafeInteger(dvaGrant.expiresAt) &&
+    dvaGrant.expiresAt > now
+  ) {
     const decoded = decodePreviewGrant(dvaGrant);
     if (decoded) {
       if (
@@ -155,39 +95,7 @@ async function authorizePreviewFields(
     }
   }
 
-  // Otherwise verify CloakWP PHP preview tokens with the full HMAC key ring.
-  const verification = await verifyPreviewToken(fields.token, ring, { now });
-  if (!verification.valid) {
-    return { ok: false, status: 401, error: "Unauthorized." };
-  }
-
-  const pathname = normalizePathname(
-    fields.pathname ?? verification.payload.pathname,
-  );
-  if (
-    !pathname ||
-    pathname !== normalizePathname(verification.payload.pathname)
-  ) {
-    return { ok: false, status: 400, error: "Invalid preview pathname." };
-  }
-
-  const params = getPreviewParams(
-    fields.revisionId ?? "",
-    fields.postId ?? "",
-    fields.postType ?? "",
-  );
-  if ("error" in params) {
-    return { ok: false, status: 400, error: params.error };
-  }
-  if (verification.payload.previewKey !== `post-${params.postId}`) {
-    return {
-      ok: false,
-      status: 401,
-      error: "Preview token does not match the requested post.",
-    };
-  }
-
-  return { ok: true, pathname, data: params };
+  return resolveWordPressPreview(fields.token, fields, ring, now);
 }
 
 export async function handleCloakWpRequest(
@@ -209,68 +117,31 @@ export async function handleCloakWpRequest(
       const previewSecret = options.previewSecret ?? options.secret;
       const allowQueryToken = options.allowQueryToken ?? true;
 
-      if (request.method === "POST") {
-        const parsed = await parsePostPreviewFields(request, url);
-        if (parsed.ok === false) {
-          return json({ error: parsed.error }, 400);
-        }
-        const authorized = await authorizePreviewFields(
-          parsed.fields,
-          previewSecret,
-          now,
-        );
-        if (authorized.ok === false) {
-          return json({ error: authorized.error }, authorized.status);
-        }
-
-        await options.enablePreviewMode({
-          data: authorized.data,
-          pathname: authorized.pathname,
-          maxAge: 60 * 60,
-        });
-
-        const shouldRedirect =
-          parsed.fields.redirect ?? parsed.isForm;
-        if (shouldRedirect) {
-          return new Response(null, {
-            status: 303,
-            headers: {
-              ...privateHeaders,
-              Location: authorized.pathname,
-            },
-          });
-        }
-        return json({
-          ok: true,
-          pathname: authorized.pathname,
-          data: authorized.data,
-        });
-      }
-
-      if (request.method !== "GET") {
+      if (
+        request.method !== "POST" &&
+        (request.method !== "GET" || !allowQueryToken)
+      ) {
         return json(
-          { error: "Method not allowed." },
+          {
+            error:
+              request.method === "GET"
+                ? "POST required for preview exchange."
+                : "Method not allowed.",
+          },
           405,
           { Allow: allowQueryToken ? "POST, GET" : "POST" },
         );
       }
 
-      if (!allowQueryToken) {
-        return json(
-          { error: "POST required for preview exchange." },
-          405,
-          { Allow: "POST" },
-        );
-      }
-
+      const post =
+        request.method === "POST" ? await readPreviewPost(request) : undefined;
+      if (post?.ok === false)
+        return json({ error: "Invalid preview body." }, post.status);
+      const token = post
+        ? post.token
+        : (readBearerToken(request) ?? url.searchParams.get("token"));
       const authorized = await authorizePreviewFields(
-        {
-          token: readBearerToken(request) ?? url.searchParams.get("token"),
-          pathname: url.searchParams.get("pathname"),
-          postId: url.searchParams.get("postId"),
-          revisionId: url.searchParams.get("revisionId"),
-          postType: url.searchParams.get("postType"),
-        },
+        { ...previewFields(url, post), token },
         previewSecret,
         now,
       );
@@ -278,47 +149,32 @@ export async function handleCloakWpRequest(
         return json({ error: authorized.error }, authorized.status);
       }
 
-      await options.enablePreviewMode({
-        data: authorized.data,
-        pathname: authorized.pathname,
-        maxAge: 60 * 60,
-      });
+      const { pathname, data } = authorized;
+      await options.enablePreviewMode({ data, pathname, maxAge: 60 * 60 });
+      const redirect = post?.isForm
+        ? post.fields.redirect !== "false"
+        : post?.fields.redirect === true;
+      if (post && !redirect) return json({ ok: true, pathname, data });
       return new Response(null, {
-        status: 307,
-        headers: {
-          ...privateHeaders,
-          Location: authorized.pathname,
-        },
+        status: post ? 303 : 307,
+        headers: { ...privateHeaders, Location: pathname },
       });
     }
 
     case "exit-preview": {
-      let rawPathname = url.searchParams.get("pathname");
-      if (!rawPathname && request.method === "POST") {
-        const contentType = request.headers.get("content-type") ?? "";
-        const raw = await request.text();
-        if (contentType.includes("application/json")) {
-          try {
-            const body = JSON.parse(raw) as { pathname?: unknown };
-            if (typeof body?.pathname === "string") rawPathname = body.pathname;
-          } catch {
-            // Fall through to invalid pathname check.
-          }
-        } else if (contentType.includes("application/x-www-form-urlencoded")) {
-          rawPathname = new URLSearchParams(raw).get("pathname");
-        }
-      }
-
-      const pathname = normalizePathname(rawPathname);
+      const post =
+        request.method === "POST" ? await readPreviewPost(request) : undefined;
+      if (post?.ok === false)
+        return json({ error: "Invalid preview body." }, post.status);
+      const pathname = normalizePathname(
+        url.searchParams.get("pathname") || previewFields(url, post).pathname,
+      );
       if (!pathname) {
         return json({ error: "Invalid preview pathname." }, 400);
       }
 
       await options.exitPreviewMode(pathname);
-      if (
-        request.method === "POST" &&
-        (request.headers.get("content-type") ?? "").includes("application/json")
-      ) {
+      if (post && requestMediaType(request) === "application/json") {
         return json({ ok: true, pathname });
       }
       return new Response(null, {
@@ -334,7 +190,14 @@ export async function handleCloakWpRequest(
       if (!options.session) {
         return json({ error: "CloakWP session is not configured." }, 503);
       }
-      return handleSessionRequest(request, options.route, options.session);
+      const response = await handleSessionRequest(
+        request,
+        options.route,
+        options.session,
+      );
+      for (const [name, value] of Object.entries(privateHeaders))
+        response.headers.set(name, value);
+      return response;
     }
 
     default:
