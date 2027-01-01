@@ -94,7 +94,7 @@
   },
   "homepage": "https://github.com/cloak-labs/cloakwp-js#readme",
   "dependencies": {
-    "@cloakui/block-renderer": "^0.4.0",
+    "@cloakui/block-renderer": "workspace:*",
     "@cloakui/block-styles": "^0.1.0",
     "@cloakui/content-sources": "^0.4.0",
     "@cloakui/utils": "^0.1.5",
