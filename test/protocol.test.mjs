@@ -295,7 +295,7 @@ test("session endpoints reject oversized or invalid bodies before contacting Wor
       const response = await handleCloakWpRequest(
         new Request("https://site.test/api/cloakwp/auth/" + action, {
           method: "POST",
-          headers: { Origin: "https://site.test", "Content-Type": "application/json" },
+          headers: { Origin: "https://site.test", "Content-Type": "Application/JSON; charset=utf-8" },
           body,
         }),
         requestOptions({
@@ -755,6 +755,24 @@ test("WordPress preview accepts form fields once and preserves redirect behavior
     if (redirect === "true") assert.equal(response.headers.get("location"), "/work");
     else assert.equal((await response.json()).data.postId, "42");
   }
+});
+
+test("exit preview validates the body even when the query supplies a path", async () => {
+  const exits = [];
+  const exit = (body) => handleCloakWpRequest(
+    new Request("https://site.test/exit-preview?pathname=/work", {
+      method: "POST",
+      headers: { "content-type": "Application/JSON; charset=UTF-8" },
+      body,
+    }),
+    requestOptions({ route: ["exit-preview"], exitPreviewMode: (path) => exits.push(path) }),
+  );
+  assert.equal((await exit("x".repeat(32_769))).status, 413);
+  assert.equal((await exit("{")).status, 400);
+  assert.deepEqual(exits, []);
+  const accepted = await exit(JSON.stringify({ pathname: "/another" }));
+  assert.deepEqual(await accepted.json(), { ok: true, pathname: "/work" });
+  assert.deepEqual(exits, ["/work"]);
 });
 
 test("preview, exit and revalidation enforce byte limits before processing", async () => {

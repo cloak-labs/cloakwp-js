@@ -4,6 +4,7 @@ import {
   previewTokens,
   readBearerToken,
   readPreviewPost,
+  requestMediaType,
 } from "@dva-sdk/adapters/web";
 import { parseSecretRing, type SecretInput } from "../auth/secretRing.js";
 import { decodePreviewGrant } from "../preview/session.js";
@@ -161,24 +162,19 @@ export async function handleCloakWpRequest(
     }
 
     case "exit-preview": {
-      let rawPathname = url.searchParams.get("pathname");
-      if (!rawPathname && request.method === "POST") {
-        const post = await readPreviewPost(request);
-        if (post.ok === false)
-          return json({ error: "Invalid preview body." }, post.status);
-        rawPathname = previewFields(url, post).pathname;
-      }
-
-      const pathname = normalizePathname(rawPathname);
+      const post =
+        request.method === "POST" ? await readPreviewPost(request) : undefined;
+      if (post?.ok === false)
+        return json({ error: "Invalid preview body." }, post.status);
+      const pathname = normalizePathname(
+        url.searchParams.get("pathname") || previewFields(url, post).pathname,
+      );
       if (!pathname) {
         return json({ error: "Invalid preview pathname." }, 400);
       }
 
       await options.exitPreviewMode(pathname);
-      if (
-        request.method === "POST" &&
-        (request.headers.get("content-type") ?? "").includes("application/json")
-      ) {
+      if (post && requestMediaType(request) === "application/json") {
         return json({ ok: true, pathname });
       }
       return new Response(null, {

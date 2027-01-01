@@ -1,4 +1,4 @@
-import { readBoundedText } from "@dva-sdk/adapters/web";
+import { readBoundedText, requestMediaType } from "@dva-sdk/adapters/web";
 import {
   DEFAULT_LOGIN_PATH,
   SESSION_COOKIE_ACCESS,
@@ -93,7 +93,7 @@ async function readBody(
   const raw = await readBoundedText(request, 32_768);
   if (raw.ok === false)
     return json({ error: "Invalid session body." }, raw.status);
-  if (!request.headers.get("content-type")?.includes("application/json"))
+  if (requestMediaType(request) !== "application/json")
     return Object.fromEntries(new URLSearchParams(raw.text));
 
   try {
