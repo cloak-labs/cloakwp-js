@@ -1,3 +1,4 @@
+import { privateHeaders } from "@dva-sdk/adapters/web";
 import { deleteCookie, getCookie, setCookie, setResponseHeaders, setResponseStatus, } from "@tanstack/react-start/server";
 import { handleCloakWpRequest, } from "./rest/index.js";
 import { normalizePathname } from "./rest/normalizePathname.js";
@@ -20,11 +21,7 @@ export async function getCloakWpPreview(pathname, secret) {
 }
 /** Return the editor's signed iframe grant, including its allowed sender origin. */
 export async function getCloakWpBlockPreview(token, secret) {
-    setResponseHeaders(new Headers({
-        "cache-control": "private, no-store",
-        "referrer-policy": "no-referrer",
-        "x-robots-tag": "noindex, nofollow",
-    }));
+    setResponseHeaders(new Headers(privateHeaders));
     const grant = await verifyPreviewToken(token, secret);
     if (grant.valid)
         return grant.payload;

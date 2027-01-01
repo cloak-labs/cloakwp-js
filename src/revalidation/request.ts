@@ -1,5 +1,10 @@
 import { isResourceKey, type ResourceKey } from "@dva-sdk/core";
-import { hmac, signedPublications } from "@dva-sdk/adapters/web";
+import {
+  hmac,
+  privateHeaders,
+  readBoundedText,
+  signedPublications,
+} from "@dva-sdk/adapters/web";
 import { bytesToHex, constantTimeEqual, hmacSha256 } from "../auth/crypto.js";
 import { parseSecretRing, type SecretInput } from "../auth/secretRing.js";
 import { normalizePathname } from "../rest/normalizePathname.js";
@@ -42,7 +47,7 @@ export type RevalidationRequestOptions = {
 };
 
 function json(data: unknown, status = 200): Response {
-  return Response.json(data, { status });
+  return Response.json(data, { status, headers: privateHeaders });
 }
 
 export function parseRevalidationBody(rawBody: string): ParsedRevalidationBody {
@@ -91,7 +96,10 @@ export function parseRevalidationBody(rawBody: string): ParsedRevalidationBody {
 
   let changes: ResourceKey[] | undefined;
   if (record.changes !== undefined) {
-    if (!Array.isArray(record.changes) || !record.changes.every(isResourceKey)) {
+    if (
+      !Array.isArray(record.changes) ||
+      !record.changes.every(isResourceKey)
+    ) {
       return {
         valid: false,
         error: '"changes" must be an array of valid resource keys.',
@@ -129,10 +137,7 @@ export async function verifyRevalidationRequest(
   }
 
   // Standard DVA HMAC signature headers take explicit precedence when present.
-  if (
-    request.headers.has("dva-signature") ||
-    request.headers.has("dva-time")
-  ) {
+  if (request.headers.has("dva-signature") || request.headers.has("dva-time")) {
     const signer = signedPublications(
       hmac(ring),
       () => now,
@@ -187,7 +192,10 @@ export async function handleRevalidationRequest(
     return json({ error: "Method not allowed." }, 405);
   }
 
-  const rawBody = await request.text();
+  const body = await readBoundedText(request, 262_144);
+  if (body.ok === false)
+    return json({ error: "Invalid revalidation body." }, body.status);
+  const rawBody = body.text;
   if (
     !(await verifyRevalidationRequest(
       request,

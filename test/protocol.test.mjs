@@ -289,6 +289,26 @@ test("password grant sets httpOnly session cookies and redirects to establish-se
   }
 });
 
+test("session endpoints reject oversized or invalid bodies before contacting WordPress", async () => {
+  for (const action of ["authorize", "token", "logout"]) {
+    for (const [body, expected] of [["{", 400], ["x".repeat(32_769), 413]]) {
+      const response = await handleCloakWpRequest(
+        new Request("https://site.test/api/cloakwp/auth/" + action, {
+          method: "POST",
+          headers: { Origin: "https://site.test", "Content-Type": "application/json" },
+          body,
+        }),
+        requestOptions({
+          route: ["auth", action],
+          session: { wordpressUrl: "https://wp.test", secret: "session-secret" },
+        }),
+      );
+      assert.equal(response.status, expected);
+      assert.equal(response.headers.get("cache-control"), "private, no-store");
+    }
+  }
+});
+
 test("authorize POST rejects a cross-origin request", async () => {
   const response = await handleCloakWpRequest(
     new Request("https://site.test/api/cloakwp/auth/authorize", {
@@ -720,4 +740,30 @@ test("preview tokens support key rings and POST-to-HttpOnly-cookie exchange with
   );
   assert.equal(blockedGet.status, 405);
   assert.equal(blockedGet.headers.get("allow"), "POST");
+});
+
+test("WordPress preview accepts form fields once and preserves redirect behavior", async () => {
+  const now = 1_893_455_000_000;
+  const token = signPreviewToken({ previewKey: "post-42", pathname: "/work", exp: now / 1000 + 60 });
+  for (const redirect of ["true", "false"]) {
+    const request = new Request("https://site.test/preview?postId=9", {
+      method: "POST", headers: { authorization: "Bearer " + token },
+      body: new URLSearchParams({ token: "ignored", postId: "42", postType: "page", redirect }),
+    });
+    const response = await handleCloakWpRequest(request, requestOptions({ route: ["preview"], now }));
+    assert.equal(response.status, redirect === "true" ? 303 : 200);
+    if (redirect === "true") assert.equal(response.headers.get("location"), "/work");
+    else assert.equal((await response.json()).data.postId, "42");
+  }
+});
+
+test("preview, exit and revalidation enforce byte limits before processing", async () => {
+  for (const route of ["preview", "exit-preview", "revalidate"]) {
+    const response = await handleCloakWpRequest(new Request("https://site.test/" + route, {
+      method: "POST",
+      body: "é".repeat((route === "revalidate" ? 131072 : 16384) + 1),
+    }), requestOptions({ route: [route] }));
+    assert.equal(response.status, 413);
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+  }
 });

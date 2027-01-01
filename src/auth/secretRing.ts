@@ -1,38 +1,15 @@
-import { hmac, type HmacSigner } from "@dva-sdk/adapters/web";
+import {
+  hmac,
+  parseSecretRing as parseKeys,
+  type HmacSigner,
+  type SecretRing,
+  type SecretInput,
+} from "@dva-sdk/adapters/web";
 
-export type SecretRing = readonly [string, ...string[]];
-export type SecretInput = string | readonly string[] | null | undefined;
+export type { SecretRing, SecretInput };
 
-/**
- * Parse a single secret, comma-separated secret ring (`"active,previous"`),
- * or string array into a non-empty key ring `[active, ...previous]`.
- */
 export function parseSecretRing(input: SecretInput): SecretRing | null {
-  if (!input) {
-    return null;
-  }
-
-  const raw =
-    typeof input === "string"
-      ? input.split(",")
-      : Array.isArray(input)
-        ? input
-        : [];
-
-  const secrets: string[] = [];
-  for (const entry of raw) {
-    if (typeof entry !== "string") continue;
-    const trimmed = entry.trim();
-    if (trimmed.length > 0 && !secrets.includes(trimmed)) {
-      secrets.push(trimmed);
-    }
-  }
-
-  if (secrets.length === 0) {
-    return null;
-  }
-
-  return secrets as unknown as SecretRing;
+  return parseKeys(input) ?? null;
 }
 
 /**

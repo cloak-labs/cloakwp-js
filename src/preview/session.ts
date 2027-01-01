@@ -1,15 +1,11 @@
 import type { PreviewGrant } from "@dva-sdk/core";
-import {
-  hmac,
-  previewSessions,
-  previewTokens,
-} from "@dva-sdk/adapters/web";
+import { hmac, previewSessions, previewTokens } from "@dva-sdk/adapters/web";
 import { base64UrlToBytes, bytesToBase64Url } from "../auth/crypto.js";
 import { parseSecretRing, type SecretInput } from "../auth/secretRing.js";
 import { normalizePathname } from "../rest/normalizePathname.js";
 import { getPreviewParams } from "./getPreviewParams.js";
 import type { PreviewModeParams } from "./types.js";
-import { verifyPreviewToken } from "./verifyPreviewToken.js";
+import { previewFields, resolveWordPressPreview } from "./wordpress.js";
 
 export const previewCookieName = "__cloakwp_preview";
 export const legacyPreviewDataCookieName = "__cloakwp_preview_data";
@@ -66,7 +62,9 @@ export async function sealPreviewSession(
 ): Promise<string> {
   const ring = parseSecretRing(secret);
   if (!ring) {
-    throw new TypeError("At least one non-empty preview signing secret is required.");
+    throw new TypeError(
+      "At least one non-empty preview signing secret is required.",
+    );
   }
   const signer = hmac(ring);
   const payload = bytesToBase64Url(
@@ -144,44 +142,6 @@ export type CloakWpPreviewSessionsOptions = {
   now?: () => number;
 };
 
-async function readPreviewRequestFields(
-  request: Request,
-): Promise<Record<string, string | null>> {
-  const url = new URL(request.url);
-  const fields: Record<string, string | null> = {
-    pathname: url.searchParams.get("pathname"),
-    postId: url.searchParams.get("postId"),
-    revisionId: url.searchParams.get("revisionId"),
-    postType: url.searchParams.get("postType"),
-  };
-
-  if (request.method === "POST") {
-    const contentType = request.headers.get("content-type") ?? "";
-    const clone = request.clone();
-    const raw = await clone.text();
-    if (contentType.includes("application/json")) {
-      try {
-        const parsed = JSON.parse(raw) as Record<string, unknown>;
-        for (const key of ["pathname", "postId", "revisionId", "postType"]) {
-          if (typeof parsed[key] === "string" || typeof parsed[key] === "number") {
-            fields[key] = String(parsed[key]);
-          }
-        }
-      } catch {
-        // Ignore invalid JSON; caller will reject missing fields.
-      }
-    } else if (contentType.includes("application/x-www-form-urlencoded")) {
-      const form = new URLSearchParams(raw);
-      for (const key of ["pathname", "postId", "revisionId", "postType"]) {
-        const val = form.get(key);
-        if (val !== null) fields[key] = val;
-      }
-    }
-  }
-
-  return fields;
-}
-
 /**
  * Create a DVA `previewSessions` manager wired to CloakWP's HMAC key ring and
  * WordPress preview token resolver (POST-to-HttpOnly-cookie exchange).
@@ -191,14 +151,14 @@ export function createCloakWpPreviewSessions(
 ) {
   const ring = parseSecretRing(options.secret);
   if (!ring) {
-    throw new TypeError("At least one non-empty preview signing secret is required.");
+    throw new TypeError(
+      "At least one non-empty preview signing secret is required.",
+    );
   }
   const site = options.site ?? DEFAULT_PREVIEW_SITE;
   const source = options.source ?? DEFAULT_PREVIEW_SOURCE;
   const now = options.now ?? Date.now;
   const keys = hmac(ring);
-
-  const requestFields = new WeakMap<Request, Record<string, string | null>>();
 
   const sessions = previewSessions({
     site,
@@ -208,56 +168,28 @@ export function createCloakWpPreviewSessions(
     secure: options.secure,
     allowQueryToken: options.allowQueryToken ?? false,
     now,
-    async resolveToken(rawToken, request) {
-      const verification = await verifyPreviewToken(rawToken, ring, {
-        now: now(),
-      });
-      if (!verification.valid) return null;
-
-      const fields =
-        requestFields.get(request) ?? (await readPreviewRequestFields(request));
-      const pathname = normalizePathname(
-        fields.pathname ?? verification.payload.pathname,
+    async resolveToken(rawToken, request, post) {
+      const preview = await resolveWordPressPreview(
+        rawToken,
+        previewFields(new URL(request.url), post),
+        ring,
+        now(),
       );
-      if (
-        !pathname ||
-        pathname !== normalizePathname(verification.payload.pathname)
-      ) {
-        return null;
-      }
-
-      const params = getPreviewParams(
-        fields.revisionId ?? "",
-        fields.postId ?? "",
-        fields.postType ?? "",
-      );
-      if ("error" in params) return null;
-      if (verification.payload.previewKey !== `post-${params.postId}`) {
-        return null;
-      }
-
+      if (!preview.ok) return null;
+      const { data: params, pathname, expiresAt } = preview;
       return {
         site,
         source,
         path: pathname,
         revision: params.revisionId || params.postId,
         subject: encodePreviewGrantSubject(params),
-        expiresAt: verification.payload.exp * 1000,
+        expiresAt,
       };
     },
   });
 
   return {
     ...sessions,
-    async exchange(
-      request: Request,
-      hooks?: Parameters<typeof sessions.exchange>[1],
-    ): Promise<Response> {
-      if (request.method === "POST" && !request.bodyUsed) {
-        requestFields.set(request, await readPreviewRequestFields(request));
-      }
-      return sessions.exchange(request, hooks);
-    },
     decodeGrant: decodePreviewGrant,
     async authorizePreview(
       request: Request,

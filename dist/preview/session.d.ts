@@ -36,8 +36,8 @@ export declare function createCloakWpPreviewSessions(options: CloakWpPreviewSess
     }): Promise<PreviewGrant | null>;
     cookieHeader(token: string, grant: PreviewGrant, request?: Request): string;
     clearCookieHeader(request?: Request): string;
+    exchange(request: Request, hooks?: import("@dva-sdk/adapters/web").PreviewExchangeHooks): Promise<Response>;
     clear(request?: Request): Response;
-    exchange(request: Request, hooks?: Parameters<(request: Request, hooks?: import("@dva-sdk/adapters/web").PreviewExchangeHooks) => Promise<Response>>[1]): Promise<Response>;
     decodeGrant: typeof decodePreviewGrant;
     authorizePreview(request: Request, path: string): Promise<CloakWpPreview | undefined>;
 };
